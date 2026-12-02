@@ -5,7 +5,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::http::handlers::auth::sessions;
-use crate::models::{TrustedDevice, User};
+use crate::models::{ApiToken, TrustedDevice, User};
 
 #[laravel::query]
 pub struct ResetLink {
@@ -38,6 +38,7 @@ pub async fn store(passwords: Passwords<User>, Valid(form): Valid<ResetPassword>
         })
         .await?;
         TrustedDevice::forget_all(&user).await?;
+        ApiToken::revoke_all(&user).await?;
     }
 
     Ok(redirect!(sessions::create).with("status", "Your password has been reset."))

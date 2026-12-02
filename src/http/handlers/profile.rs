@@ -6,7 +6,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Post, TrustedDevice, User};
+use crate::models::{ApiToken, Post, TrustedDevice, User};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -83,6 +83,7 @@ pub async fn update_password(
     })
     .await?;
     TrustedDevice::forget_all(&user).await?;
+    ApiToken::revoke_all(&user).await?;
 
     inertia::flash(
         "toast",

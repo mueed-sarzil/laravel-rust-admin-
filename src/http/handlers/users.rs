@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::http::handlers::profile::save_avatar;
 use crate::jobs::SendWelcomeEmail;
-use crate::models::{Notification, Role, TrustedDevice, User, UserPolicy};
+use crate::models::{ApiToken, Notification, Role, TrustedDevice, User, UserPolicy};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -146,6 +146,7 @@ pub async fn update(
         })
         .await?;
         TrustedDevice::forget_all(&user).await?;
+        ApiToken::revoke_all(&user).await?;
     } else {
         update!(user {
             name: input.name,

@@ -22,6 +22,8 @@ pub struct User {
     pub remember_token: Option<RememberToken>,
     #[serde(skip)]
     pub password_changed_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub password_reminder_sent_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -33,10 +35,22 @@ pub struct User {
 
 impl User {
     // Passwords set before this column existed count from account creation...
-    pub fn is_password_expired(&self, max_age_days: i64) -> bool {
-        let changed_at = self.password_changed_at.unwrap_or(self.created_at);
+    pub fn password_set_at(&self) -> Timestamp {
+        self.password_changed_at.unwrap_or(self.created_at)
+    }
 
-        changed_at.plus(max_age_days.days()).is_past()
+    pub fn password_expires_at(&self, max_age_days: i64) -> Timestamp {
+        self.password_set_at().plus(max_age_days.days())
+    }
+
+    pub fn is_password_expired(&self, max_age_days: i64) -> bool {
+        self.password_expires_at(max_age_days).is_past()
+    }
+
+    /// Whether this password's expiry reminder already went out. A new password starts a new cycle.
+    pub fn was_reminded_for_current_password(&self) -> bool {
+        self.password_reminder_sent_at
+            .is_some_and(|sent_at| sent_at > self.password_set_at())
     }
 
     pub async fn has_role(&self, slug: &str) -> laravel::Result<bool> {

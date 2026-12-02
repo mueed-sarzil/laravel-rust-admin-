@@ -7,7 +7,7 @@ use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::http::handlers::dashboard;
-use crate::models::{Setting, TrustedDevice, User};
+use crate::models::{ApiToken, Setting, TrustedDevice, User};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -46,6 +46,7 @@ pub async fn update(
     })
     .await?;
     TrustedDevice::forget_all(&user).await?;
+    ApiToken::revoke_all(&user).await?;
 
     inertia::flash(
         "toast",

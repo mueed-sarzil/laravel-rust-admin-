@@ -1,3 +1,4 @@
+pub mod api_token;
 mod notification;
 mod permission;
 mod post;
@@ -6,6 +7,7 @@ mod setting;
 pub mod trusted_device;
 mod user;
 
+pub use api_token::ApiToken;
 pub use notification::Notification;
 pub use permission::{Permission, PermissionFactory, PermissionPolicy};
 pub use post::{Post, PostFactory, PostPolicy, PostStatus};
