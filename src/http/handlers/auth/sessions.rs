@@ -3,10 +3,12 @@ use laravel::hash::Password;
 use laravel::inertia::{self, Page};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
-use laravel::validation::ValidRequest;
+use laravel::validation::{ValidRequest, invalid};
 
+use crate::actions::two_factor;
+use crate::http::handlers::auth::two_factor_challenges;
 use crate::http::handlers::dashboard;
-use crate::models::User;
+use crate::models::{Setting, TrustedDevice, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -24,22 +26,30 @@ pub async fn create() -> Page {
     inertia::render("auth/Login", ())
 }
 
-pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
+pub async fn store(auth: Auth<User>, session: Session, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let limit = Limit::per_minute(5);
-    let key = format!("login:{}|{}", login.email.to_lowercase(), login.request().ip());
+    let ip = login.request().ip().to_string();
+    let key = format!("login:{}|{ip}", login.email.to_lowercase());
 
     rate_limit::check(&key, limit).await??;
 
-    if let Err(error) = auth
-        .attempt(&login.email, &login.password)
-        .remember(login.remember)
-        .await
-    {
+    let Some(user) = auth.validate(&login.email, &login.password).await? else {
         rate_limit::hit(&key, limit).await?;
-        return Err(error);
-    }
+        invalid!(email => "These credentials do not match our records.");
+    };
 
     rate_limit::clear(&key).await?;
+
+    let settings = Setting::current().await?;
+    let trusted = settings.trusted_device_days > 0 && TrustedDevice::recognizes(&user, login.request()).await?;
+
+    if settings.two_factor_enabled && !trusted {
+        two_factor::challenge(&session, &user, login.remember, ip).await?;
+
+        return Ok(redirect!(two_factor_challenges::create));
+    }
+
+    auth.login(&user).remember(login.remember).await?;
 
     Ok(Redirect::intended(dashboard::show, ()))
 }

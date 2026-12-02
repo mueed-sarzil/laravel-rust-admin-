@@ -25,7 +25,20 @@ async fn users_can_view_the_dashboard(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
-async fn new_users_can_register(app: Application) {
+async fn logged_in_users_are_redirected_from_guest_pages_to_the_dashboard(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    for uri in ["/", "/login", "/forgot-password"] {
+        app.get(uri).acting_as(&user).await.assert_redirect_to("/dashboard");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn public_registration_is_disabled(app: Application) {
+    app.get("/register").await.assert_not_found();
+
     app.post("/register")
         .form([
             ("name", "Taylor Otwell"),
@@ -34,32 +47,8 @@ async fn new_users_can_register(app: Application) {
             ("password_confirmation", "password123"),
         ])
         .await
-        .assert_redirect_to("/dashboard")
-        .assert_authenticated();
-
-    app.assert_database_has(
-        "users",
-        json!({ "name": "Taylor Otwell", "email": "taylor@laravel.com" }),
-    )
-    .await;
-}
-
-#[laravel::test]
-async fn users_cannot_register_with_an_email_that_is_taken(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
-
-    app.post("/register")
-        .form([
-            ("name", "Taylor Otwell"),
-            ("email", user.email.as_str()),
-            ("password", "password123"),
-            ("password_confirmation", "password123"),
-        ])
-        .await
-        .assert_invalid(&["email"])
+        .assert_not_found()
         .assert_guest();
-
-    Ok(())
 }
 
 #[laravel::test]

@@ -1,66 +1,354 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Laravel Rust Admin
 
-## About Laravel
+A full-stack admin console and blog platform built with **[Laravel for Rust](https://laravel.com/rust/docs)** on the backend and **Inertia + React + TypeScript + Tailwind CSS ([Flux for React](https://fluxui.dev/react))** on the frontend.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+It ships role-based access control, a blog editor, user management, workspace branding, and sign-in security policies: forced password rotation, email two-factor authentication, and trusted devices.
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
-- Modern full-stack frontend integration with [Inertia](https://laravel.com/rust/docs/inertia).
+---
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Table of contents
 
-## About This Starter Kit
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Running the app](#running-the-app)
+- [Demo accounts](#demo-accounts)
+- [Configuration](#configuration)
+- [Useful commands](#useful-commands)
+- [Testing and code quality](#testing-and-code-quality)
+- [Project structure](#project-structure)
+- [Security notes](#security-notes)
+- [Troubleshooting](#troubleshooting)
 
-This starter kit is a minimal Laravel for Rust application with registration, login, logout, and password reset, built with Inertia, React, and [Flux for React](https://fluxui.dev/react/docs/installation). The dashboard uses Flux's sidebar layout with an inset main panel.
+---
 
-## Getting Started
+## Features
 
-You'll need [Rust](https://rustup.rs), [Node.js](https://nodejs.org), and the new Laravel CLI. Install the CLI on macOS or Linux:
+### Dashboard
+- Greeting banner with quick actions (**New post**, **Manage users**).
+- KPI cards for total posts, published articles, registered users, and permissions, each linking to its section.
+- **Publishing health** donut chart (published vs. drafts).
+- **Top authors** and **role distribution** bar charts.
+- Recent posts table, plus a summary of the signed-in user's own roles and permissions.
+
+### Blog posts
+- Create, edit, view, and delete posts with a **rich text editor** (bold, italic, underline, headings, lists, quotes, code, links, write/preview toggle).
+- Draft and **published** states, auto-generated slugs, excerpts, and estimated read time.
+- Ownership rules: authors manage their own posts; editors and admins can manage any post.
+- Paginated list with author avatars and status badges.
+
+### Access control (RBAC)
+- **Users**: create, edit, and delete accounts, upload avatars, and assign multiple roles. New users receive a welcome email from a background queue.
+- **Roles**: create and edit roles with a grouped permission picker (`posts.*`, `users.*`, …).
+- **Permissions**: manage fine-grained abilities, grouped by resource.
+- Every action is enforced on the server by typed Rust policies, not just hidden in the UI.
+
+| Role   | What it can do |
+| ------ | -------------- |
+| Admin  | Everything |
+| Editor | View, create, edit any post, publish |
+| Author | Create, edit, and delete their own posts |
+| Reader | Read published posts |
+
+### Sign-in security (Settings → Sign-in security)
+Admins turn each policy on or off for the whole workspace:
+
+- **Force password change**: everyone must choose a new password every **30 / 60 / 90 / 180 days** (90 recommended). Users with an expired password are sent to a "Time for a new password" screen and can't use the app until they change it. Reusing the current password is rejected.
+- **Two-factor authentication (email)**: after a correct password, a **6-digit code** is emailed to the user.
+  - Codes expire after **10 minutes** and are stored only as a bcrypt hash.
+  - **5 wrong codes** end the attempt and require a fresh sign-in.
+  - Resending is limited to 3 times per 10 minutes.
+- **Trusted devices**: after entering a code, users can tick **"Trust this device"** to skip the code on that browser for **7 / 14 / 30 days** (admin's choice, or off).
+  - Devices are listed under **My Profile → Trusted devices** with their IP, last use, and expiry, and each can be revoked.
+  - Changing a password revokes every trusted device.
+
+### Workspace settings
+- Application name and logo upload.
+- **Brand color** (8 options) that recolors the whole app: buttons, active navigation, links, charts. A live preview shows the change before you save.
+- Light / dark / system appearance, saved per device.
+
+### Profile
+- Profile card with avatar, roles, and stats.
+- Update name, email, and photo; change password.
+- Trusted devices list and granted-permissions overview.
+
+### Notifications
+- In-app notification bell with unread badge, mark as read, mark all as read, and delete.
+
+### UI and UX
+- Dark sidebar with brand-color glow, sticky frosted header, breadcrumbs.
+- Fully responsive (mobile sidebar), complete dark mode.
+- Split-screen sign-in pages that fit on one screen without scrolling.
+- Toast messages, confirmation dialogs, empty states, and loading states.
+
+---
+
+## Tech stack
+
+| Layer      | Technology |
+| ---------- | ---------- |
+| Backend    | Rust, [Laravel for Rust](https://laravel.com/rust/docs) 0.1 (routing, ORM, migrations, queues, mail, sessions) |
+| Frontend   | React 19, TypeScript, [Inertia.js](https://inertiajs.com) v3, [Flux for React](https://fluxui.dev/react) |
+| Styling    | Tailwind CSS v4 |
+| Build tool | Vite Plus |
+| Database   | MySQL, PostgreSQL, or SQLite |
+| Tests      | `cargo test` with HTTP feature tests (SQLite) |
+
+---
+
+## Requirements
+
+- **Rust** 1.99 or newer: install from <https://rustup.rs>.
+- **Node.js** 22.18+ or 24.11+ (with npm).
+- **A database**: MySQL 8, PostgreSQL, or SQLite.
+- **Laravel CLI** (optional but recommended):
+
+  ```shell
+  # macOS / Linux
+  curl -fsSL https://laravel.com/install.sh | sh
+
+  # Windows (PowerShell)
+  powershell -ExecutionPolicy Bypass -c "irm https://laravel.com/install.ps1 | iex"
+  ```
+
+  Without the CLI, replace `laravel <command>` with `cargo run -- <command>` everywhere below.
+
+---
+
+## Installation
 
 ```shell
-curl -fsSL https://laravel.com/install.sh | sh
-```
+# 1. Clone the repository
+git clone https://github.com/mueed-sarzil/laravel-rust-admin-.git
+cd laravel-rust-admin-
 
-On Windows, run the PowerShell installer instead:
-
-```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://laravel.com/install.ps1 | iex"
-```
-
-Open a new terminal, and check that `laravel --version` prints `Laravel CLI`. If you use [Laravel Herd](https://herd.laravel.com), which ships its own `laravel` command, make sure `~/.laravel/bin` comes first on your `PATH`.
-
-Then, from the project's directory, install the frontend dependencies, create your `.env` file and application key, set up the database, and start the server, queue worker, and Vite together:
-
-```shell
+# 2. Install frontend dependencies
 npm install
+
+# 3. Create your environment file and application key
 cp .env.example .env
 laravel key:generate
-laravel migrate:fresh
-laravel dev
 ```
 
-The application uses PostgreSQL by default. Before migrating, point `DATABASE_URL` in your `.env` file at an existing database.
+### 4. Configure the database
 
-## Learning Laravel
+Edit `.env` and point it at an **existing, empty** database:
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+```dotenv
+# MySQL
+DB_CONNECTION=mysql
+DATABASE_URL=mysql://[DB_USER]:[DB_PASSWORD]@127.0.0.1:3306/[DB_NAME]
 
-## Code of Conduct
+# PostgreSQL
+# DB_CONNECTION=postgres
+# DATABASE_URL=postgres://[DB_USER]:[DB_PASSWORD]@127.0.0.1/[DB_NAME]
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+# SQLite (no server needed)
+# DB_CONNECTION=sqlite
+# DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc
+```
 
-## Security Vulnerabilities
+### 5. Create the tables and demo data
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```shell
+laravel migrate        # create all tables
+laravel db:seed        # roles, permissions, demo users, and a sample post
+```
+
+To start over from scratch at any time: `laravel migrate:fresh` then `laravel db:seed`.
+
+### 6. Build the frontend
+
+```shell
+npm run build
+```
+
+---
+
+## Running the app
+
+### Option A: everything at once (recommended for development)
+
+```shell
+npm run dev        # or: laravel dev
+```
+
+This starts three processes together and restarts the Rust server automatically when you change a `.rs` file:
+
+- the web server on **http://localhost:8000** (set `SERVER_PORT=8001` in `.env` to change it),
+- the **queue worker** (sends welcome emails),
+- the Vite dev server (hot reload for React).
+
+### Option B: run each process yourself
+
+```shell
+cargo run -- serve --port 8001     # web server → http://localhost:8001
+cargo run -- queue:work            # background jobs (separate terminal)
+npm run dev:vite                   # frontend hot reload (separate terminal), or `npm run build` once
+```
+
+> **Port flag:** use `serve --port 8001`. A bare `serve 8001` or `serve -- 8001` will not work.
+
+> **After changing Rust code**, stop the server (`Ctrl+C`) and start it again, unless you're using `npm run dev`, which restarts it for you.
+
+Then open the app in your browser: **http://localhost:8000** with `npm run dev`, or **http://localhost:8001** with the commands above.
+
+---
+
+## Demo accounts
+
+After `laravel db:seed`, these accounts exist. All use the password **`password`**. Change them, or skip seeding, outside local development.
+
+| Role   | Email                | Access |
+| ------ | -------------------- | ------ |
+| Admin  | `admin@example.com`  | Full access |
+| Editor | `editor@example.com` | Edit and publish any post |
+| Author | `author@example.com` | Own drafts only |
+
+The login page also has one-click buttons to fill these in.
+
+---
+
+## Configuration
+
+All settings live in `.env`. The most important ones:
+
+| Variable | Purpose |
+| -------- | ------- |
+| `APP_NAME`, `APP_URL` | App name and public URL (used in email links) |
+| `APP_KEY` | Encryption key, generated by `laravel key:generate`. Keep it secret. |
+| `DB_CONNECTION`, `DATABASE_URL` | Database driver and connection string |
+| `SERVER_PORT` | Port for `npm run dev` / `laravel serve` (default `8000`) |
+| `SESSION_DRIVER`, `SESSION_LIFETIME` | Session storage (`database` by default) and lifetime in minutes |
+| `QUEUE_CONNECTION` | Queue backend (`database` by default) |
+| `MAIL_MAILER` | `log` writes emails to the server log; `smtp` sends them |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP server settings |
+| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | Sender shown on outgoing email |
+
+### Email (required for two-factor authentication)
+
+For local development, `MAIL_MAILER=log` prints every email, including 2FA codes, to the server output.
+
+To really send email (for example through a test inbox such as Mailtrap, or your company SMTP server):
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_HOST=[SMTP_HOST]
+MAIL_PORT=[SMTP_PORT]
+MAIL_USERNAME=[SMTP_USERNAME]
+MAIL_PASSWORD=[SMTP_PASSWORD]
+MAIL_FROM_ADDRESS=no-reply@yourdomain.com
+```
+
+> ⚠️ **Turn on two-factor authentication only after email delivery works.** If codes can't be delivered, nobody can sign in, including administrators.
+
+---
+
+## Useful commands
+
+| Command | What it does |
+| ------- | ------------ |
+| `laravel serve --port 8001` | Start the web server |
+| `laravel queue:work` | Process background jobs (welcome emails) |
+| `laravel migrate` | Run pending database migrations |
+| `laravel migrate:status` | Show which migrations have run |
+| `laravel migrate:fresh` | ⚠️ Drop **all** tables and re-run every migration |
+| `laravel db:seed` | Insert roles, permissions, demo users, and posts |
+| `laravel route:list` | List every route |
+| `laravel key:generate` | Create a new `APP_KEY` |
+| `laravel list` | Show all available commands |
+| `npm run dev` | Server + queue worker + Vite, with auto-reload |
+| `npm run build` | Production build of the frontend |
+
+---
+
+## Testing and code quality
+
+```shell
+cargo test                    # run all backend feature tests (uses a throwaway SQLite database)
+cargo test account_security   # only the password-expiry / 2FA / trusted-device tests
+cargo clippy --all-targets    # Rust lints
+cargo fmt                     # format Rust code
+
+npm run types:check           # TypeScript type check
+npm run check                 # frontend lint + format check (npm run check:fix to fix)
+```
+
+Test suites in `tests/`:
+
+| File | Covers |
+| ---- | ------ |
+| `auth.rs` | Login, logout, throttling, password reset, guest redirects |
+| `blog_rbac.rs` | Role and permission rules for posts, users, and roles |
+| `account_security.rs` | Password expiry, email 2FA, trusted devices, security settings |
+| `welcome.rs` | Home page shows the sign-in page |
+
+---
+
+## Project structure
+
+```
+├── database/
+│   ├── migrations/          # SQL schema migrations (users, roles, posts, settings, trusted devices, …)
+│   └── seeders/             # Demo roles, permissions, users, and posts
+├── resources/
+│   ├── css/app.css          # Tailwind v4 theme, brand-color (accent) system
+│   ├── js/
+│   │   ├── components/      # Shared UI: Page (headers, panels, stat cards), DataTable, RichTextEditor, …
+│   │   ├── layouts/         # AppLayout (sidebar + header) and AuthLayout (sign-in pages)
+│   │   ├── pages/           # Inertia pages: Dashboard, Posts, Users, Roles, Permissions, Settings, Profile, auth/
+│   │   └── types/           # Shared TypeScript types
+│   └── views/app.html       # Root HTML template
+├── src/
+│   ├── actions/             # Reusable domain logic (two-factor challenge)
+│   ├── app.rs               # App configuration: routes, middleware, auth, mail
+│   ├── http/
+│   │   ├── handlers/        # Request handlers (one module per resource; auth/ for sign-in flows)
+│   │   └── middleware/      # Inertia shared props, password-expiry enforcement
+│   ├── jobs/                # Queued jobs (welcome email)
+│   ├── mail/                # Email templates and the SMTP transport
+│   ├── models/              # Database models and their policies (User, Post, Role, Permission, Setting, TrustedDevice, …)
+│   └── routes/web.rs        # All web routes
+└── tests/                   # Feature tests
+```
+
+---
+
+## Security notes
+
+- **Secrets:** never commit `.env`; it holds your `APP_KEY`, database password, and mail credentials. It is already in `.gitignore`, along with `public/uploads/`.
+- **Passwords:** stored as bcrypt hashes. Changing a password signs the user out of other sessions and revokes their trusted devices.
+- **Sessions and cookies:** cookies are encrypted and signed, and the trusted-device cookie is `HttpOnly`. Only a hash of its token is stored in the database.
+- **Brute-force protection:** login is limited to 5 attempts per minute per email and IP; 2FA codes allow 5 attempts.
+- **Before going to production:**
+  - Use HTTPS, set `APP_ENV=production` and `APP_DEBUG=false`, and use a real `MAIL_MAILER` (never `log`, which writes codes into logs).
+  - Use an SMTP server that supports TLS. The bundled SMTP transport does not use TLS, so it suits local or test inboxes only.
+  - Change or remove the demo accounts.
+  - For payment-industry (PCI-DSS) environments, consider a stronger password rule (12+ characters with letters and numbers) and password-history checks.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+| ------- | --- |
+| `ERR_TOO_MANY_REDIRECTS` after login | Restart the server so it runs the latest build. |
+| Changes to Rust code don't show up | Stop the server (`Ctrl+C`) and start it again, or use `npm run dev`. |
+| Frontend changes don't show up / Vite manifest error | Run `npm run build`, or keep `npm run dev` running. |
+| `serve 8001` doesn't work | Use `cargo run -- serve --port 8001`. |
+| 2FA code never arrives | Check `MAIL_*` settings; with `MAIL_MAILER=log` the code is printed in the server output. |
+| Locked out because email isn't working | Turn 2FA off directly in the database (see below). |
+| Welcome emails aren't sent | Make sure a queue worker is running (`laravel queue:work` or `npm run dev`). |
+
+**Turning off 2FA from the database** (if email delivery breaks and nobody can sign in):
+
+```sql
+UPDATE settings SET value = '0' WHERE `key` = 'two_factor_enabled';
+```
+
+---
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT

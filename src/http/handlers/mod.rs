@@ -1,3 +1,11 @@
 pub mod auth;
 pub mod dashboard;
+pub mod notifications;
+pub mod permissions;
+pub mod posts;
+pub mod profile;
+pub mod roles;
+pub mod settings;
+pub mod trusted_devices;
+pub mod users;
 pub mod welcome;

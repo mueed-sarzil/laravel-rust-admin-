@@ -5,9 +5,9 @@ import { createInertiaApp, router } from '@inertiajs/react';
 void createInertiaApp({
     serverHead: true,
     progress: {
-        color: '#F53003',
+        color: 'var(--color-accent)',
     },
-    withApp: (app) => <FluxProvider>{app}</FluxProvider>,
+    withApp: (app) => <FluxProvider appearance>{app}</FluxProvider>,
 });
 
 if (import.meta.env.DEV && typeof document !== 'undefined') {
