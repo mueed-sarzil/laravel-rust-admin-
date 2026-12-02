@@ -1,7 +1,9 @@
 use laravel::auth::Authenticated;
+use laravel::db::Builder;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use serde::Serialize;
 use serde_json::json;
 
 use crate::models::{Permission, Role, RolePolicy, User};
@@ -34,18 +36,37 @@ pub struct UpdateRole {
     pub permission_ids: Vec<i64>,
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+#[laravel::query]
+#[derive(Serialize)]
+pub struct RoleFilters {
+    #[validate(max_length(100))]
+    pub q: Option<String>,
+}
+
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Query(filters): Query<RoleFilters>,
+) -> laravel::Result<Page> {
     user.authorize(RolePolicy::view_any, ()).await?;
 
-    let roles = Role::query()
+    let roles = filtered(&filters).paginate(10).await?.appends(&filters);
+
+    Ok(inertia::render("Roles/Index", props! { roles, filters }))
+}
+
+/// Roles narrowed by the list's filters. Shared with the export.
+pub fn filtered(filters: &RoleFilters) -> Builder<Role> {
+    Role::query()
         .with(Role::permissions)
         .with_count(Role::users)
+        .filter(
+            filters
+                .q
+                .as_deref()
+                .map(|q| Role::name.contains(q) | Role::slug.contains(q)),
+        )
         .order_by(Role::name.asc())
         .order_by(Role::id.asc())
-        .paginate(10)
-        .await?;
-
-    Ok(inertia::render("Roles/Index", props! { roles }))
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {

@@ -1,9 +1,11 @@
 use laravel::auth::Authenticated;
+use laravel::db::Builder;
 use laravel::hash::Password;
 use laravel::http::UploadedFile;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use serde::Serialize;
 use serde_json::json;
 
 use crate::http::handlers::profile::save_avatar;
@@ -46,18 +48,49 @@ pub struct UpdateUser {
     pub remove_avatar: bool,
 }
 
-pub async fn index(Authenticated(current): Authenticated<User>) -> laravel::Result<Page> {
+#[laravel::query]
+#[derive(Serialize)]
+pub struct UserFilters {
+    #[validate(max_length(100))]
+    pub q: Option<String>,
+    #[validate(max_length(100))]
+    pub role: Option<String>,
+}
+
+pub async fn index(
+    Authenticated(current): Authenticated<User>,
+    Query(filters): Query<UserFilters>,
+) -> laravel::Result<Page> {
     current.authorize(UserPolicy::view_any, ()).await?;
 
-    let users = User::query()
+    let users = filtered(&filters).paginate(10).await?.appends(&filters);
+    let roles = Role::query()
+        .order_by(Role::name.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|role| json!({ "value": role.slug, "label": role.name }))
+        .collect::<Vec<_>>();
+
+    Ok(inertia::render("Users/Index", props! { users, filters, roles }))
+}
+
+/// Users narrowed by the list's filters. Shared with the export.
+pub fn filtered(filters: &UserFilters) -> Builder<User> {
+    User::query()
         .with(User::roles)
         .with_count(User::posts)
+        .filter(
+            filters
+                .q
+                .as_deref()
+                .map(|q| User::name.contains(q) | User::email.contains(q)),
+        )
+        .when_some(filters.role.as_deref(), |query, role| {
+            query.has_where(User::roles, Role::slug.eq(role))
+        })
         .order_by(User::created_at.desc())
         .order_by(User::id.desc())
-        .paginate(10)
-        .await?;
-
-    Ok(inertia::render("Users/Index", props! { users }))
 }
 
 pub async fn create(Authenticated(current): Authenticated<User>) -> laravel::Result<Page> {

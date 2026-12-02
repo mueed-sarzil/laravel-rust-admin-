@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use crate::http::handlers::auth::{
     expired_passwords, password_reset_links, password_resets, sessions, two_factor_challenges, two_factor_resends,
 };
+use crate::http::handlers::exports;
 use crate::http::handlers::{
     dashboard, notifications, payments, permissions, posts, profile, roles, settings, trusted_devices, users, welcome,
 };
@@ -49,6 +50,7 @@ pub fn routes(route: &mut Router) {
             route.delete("/notifications/{notification}", notifications::destroy);
 
             route.get("/posts", posts::index);
+            route.get("/posts/export", exports::posts::index);
             route.get("/posts/create", posts::create);
             route.post("/posts", posts::store);
             route.get("/posts/{post}", posts::show);
@@ -57,11 +59,13 @@ pub fn routes(route: &mut Router) {
             route.delete("/posts/{post}", posts::destroy);
 
             route.get("/payments", payments::index);
+            route.get("/payments/export", exports::payments::index);
             route.get("/payments/create", payments::create);
             route.post("/payments", payments::store);
             route.get("/payments/{payment}", payments::show);
 
             route.get("/users", users::index);
+            route.get("/users/export", exports::users::index);
             route.get("/users/create", users::create);
             route.post("/users", users::store);
             route.get("/users/{user}/edit", users::edit);
@@ -69,6 +73,7 @@ pub fn routes(route: &mut Router) {
             route.delete("/users/{user}", users::destroy);
 
             route.get("/roles", roles::index);
+            route.get("/roles/export", exports::roles::index);
             route.get("/roles/create", roles::create);
             route.post("/roles", roles::store);
             route.get("/roles/{role}/edit", roles::edit);
@@ -76,6 +81,7 @@ pub fn routes(route: &mut Router) {
             route.delete("/roles/{role}", roles::destroy);
 
             route.get("/permissions", permissions::index);
+            route.get("/permissions/export", exports::permissions::index);
             route.post("/permissions", permissions::store);
             route.put("/permissions/{permission}", permissions::update);
             route.delete("/permissions/{permission}", permissions::destroy);

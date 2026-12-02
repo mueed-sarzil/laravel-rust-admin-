@@ -1,12 +1,16 @@
 use laravel::auth::Authenticated;
+use laravel::db::Builder;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
+use laravel::time::civil::Date;
 use laravel::validation::invalid;
+use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::sslcommerz::{self, Customer};
+use crate::http::listing::{day_end, day_start};
 use crate::models::payment::{CURRENCY, MAX_AMOUNT, MIN_AMOUNT, format_amount, parse_amount};
 use crate::models::{Payment, PaymentPolicy, PaymentStatus, User};
 
@@ -26,18 +30,23 @@ pub struct StorePayment {
     pub city: String,
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+#[laravel::query]
+#[derive(Serialize)]
+pub struct PaymentFilters {
+    #[validate(max_length(100))]
+    pub q: Option<String>,
+    pub status: Option<PaymentStatus>,
+    pub from: Option<Date>,
+    pub to: Option<Date>,
+}
+
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Query(filters): Query<PaymentFilters>,
+) -> laravel::Result<Page> {
     let can_manage = user.can(PaymentPolicy::view_any, ()).await?;
-    let mut query = Payment::query()
-        .with(Payment::user)
-        .order_by(Payment::created_at.desc())
-        .order_by(Payment::id.desc());
+    let payments = filtered(&user, &filters).await?.paginate(15).await?.appends(&filters);
 
-    if !can_manage {
-        query = query.filter(Payment::user_id.eq(user.id));
-    }
-
-    let payments = query.paginate(15).await?;
     let scope = |status| {
         let query = Payment::query().filter(Payment::status.eq(status));
         if can_manage {
@@ -56,8 +65,35 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 
     Ok(inertia::render(
         "Payments/Index",
-        props! { payments, stats, can_manage },
+        props! { payments, stats, can_manage, filters },
     ))
+}
+
+/// The payments this user may see, narrowed by the list's filters. Shared with the export.
+pub async fn filtered(user: &User, filters: &PaymentFilters) -> laravel::Result<Builder<Payment>> {
+    let mut query = Payment::query()
+        .with(Payment::user)
+        .filter(filters.q.as_deref().map(|q| {
+            Payment::tran_id.contains(q)
+                | Payment::purpose.contains(q)
+                | Payment::customer_name.contains(q)
+                | Payment::customer_email.contains(q)
+        }))
+        .filter(filters.status.map(|status| Payment::status.eq(status)))
+        .order_by(Payment::created_at.desc())
+        .order_by(Payment::id.desc());
+
+    if let Some(from) = filters.from {
+        query = query.filter(Payment::created_at.ge(day_start(from)?));
+    }
+    if let Some(to) = filters.to {
+        query = query.filter(Payment::created_at.lt(day_end(to)?));
+    }
+    if !user.can(PaymentPolicy::view_any, ()).await? {
+        query = query.filter(Payment::user_id.eq(user.id));
+    }
+
+    Ok(query)
 }
 
 pub async fn create(Authenticated(_user): Authenticated<User>) -> Page {
@@ -132,6 +168,7 @@ pub async fn store(
 pub async fn show(Authenticated(user): Authenticated<User>, payment: Payment) -> laravel::Result<Page> {
     user.authorize(PaymentPolicy::view, &payment).await?;
 
+    let payment = Payment::query().with(Payment::user).find_or_fail(payment.id).await?;
     let can_manage = user.can(PaymentPolicy::view_any, ()).await?;
     let amount = format_amount(payment.amount);
 

@@ -1,10 +1,14 @@
 use laravel::auth::Authenticated;
+use laravel::db::Builder;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
+use laravel::time::civil::Date;
+use serde::Serialize;
 use serde_json::json;
 
+use crate::http::listing::{day_end, day_start};
 use crate::models::{Post, PostPolicy, PostStatus, User};
 
 #[laravel::input]
@@ -37,22 +41,62 @@ pub struct UpdatePost {
     pub status: PostStatus,
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+#[laravel::query]
+#[derive(Serialize)]
+pub struct PostFilters {
+    #[validate(max_length(100))]
+    pub q: Option<String>,
+    pub status: Option<PostStatus>,
+    pub author: Option<i64>,
+    pub from: Option<Date>,
+    pub to: Option<Date>,
+}
+
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Query(filters): Query<PostFilters>,
+) -> laravel::Result<Page> {
     user.authorize(PostPolicy::view_any, ()).await?;
 
-    let can_edit_any = user.can_perform("posts.edit_any").await?;
+    let posts = filtered(&user, &filters).await?.paginate(10).await?.appends(&filters);
+    let authors = User::query()
+        .has(User::posts)
+        .order_by(User::name.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|author| json!({ "value": author.id.to_string(), "label": author.name }))
+        .collect::<Vec<_>>();
+
+    Ok(inertia::render("Posts/Index", props! { posts, filters, authors }))
+}
+
+/// The posts this user may see, narrowed by the list's filters. Shared with the export.
+pub async fn filtered(user: &User, filters: &PostFilters) -> laravel::Result<Builder<Post>> {
     let mut query = Post::query()
         .with(Post::user)
+        .filter(
+            filters
+                .q
+                .as_deref()
+                .map(|q| Post::title.contains(q) | Post::slug.contains(q)),
+        )
+        .filter(filters.status.map(|status| Post::status.eq(status)))
+        .filter(filters.author.map(|author| Post::user_id.eq(author)))
         .order_by(Post::created_at.desc())
         .order_by(Post::id.desc());
 
-    if !can_edit_any {
+    if let Some(from) = filters.from {
+        query = query.filter(Post::created_at.ge(day_start(from)?));
+    }
+    if let Some(to) = filters.to {
+        query = query.filter(Post::created_at.lt(day_end(to)?));
+    }
+    if !user.can_perform("posts.edit_any").await? {
         query = query.filter(Post::status.eq(PostStatus::Published) | Post::user_id.eq(user.id));
     }
 
-    let posts = query.paginate(10).await?;
-
-    Ok(inertia::render("Posts/Index", props! { posts }))
+    Ok(query)
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {

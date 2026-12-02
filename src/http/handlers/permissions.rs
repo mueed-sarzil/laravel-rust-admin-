@@ -1,7 +1,9 @@
 use laravel::auth::Authenticated;
+use laravel::db::Builder;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use serde::Serialize;
 use serde_json::json;
 
 use crate::models::{Permission, PermissionPolicy, User};
@@ -30,17 +32,35 @@ pub struct UpdatePermission {
     pub description: Option<String>,
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+#[laravel::query]
+#[derive(Serialize)]
+pub struct PermissionFilters {
+    #[validate(max_length(100))]
+    pub q: Option<String>,
+}
+
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Query(filters): Query<PermissionFilters>,
+) -> laravel::Result<Page> {
     user.authorize(PermissionPolicy::view_any, ()).await?;
 
-    let permissions = Permission::query()
+    let permissions = filtered(&filters).paginate(10).await?.appends(&filters);
+
+    Ok(inertia::render("Permissions/Index", props! { permissions, filters }))
+}
+
+/// Permissions narrowed by the list's filters. Shared with the export.
+pub fn filtered(filters: &PermissionFilters) -> Builder<Permission> {
+    Permission::query()
         .with_count(Permission::roles)
+        .filter(
+            filters.q.as_deref().map(|q| {
+                Permission::name.contains(q) | Permission::slug.contains(q) | Permission::description.contains(q)
+            }),
+        )
         .order_by(Permission::slug.asc())
         .order_by(Permission::id.asc())
-        .paginate(10)
-        .await?;
-
-    Ok(inertia::render("Permissions/Index", props! { permissions }))
 }
 
 pub async fn store(
