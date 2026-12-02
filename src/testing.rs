@@ -25,6 +25,9 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            ("SSLCOMMERZ_SANDBOX", "true"),
+            ("SSLCOMMERZ_STORE_ID", "teststore"),
+            ("SSLCOMMERZ_STORE_PASSWORD", "teststore@ssl"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()

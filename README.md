@@ -19,6 +19,7 @@ It ships role-based access control, a blog editor, user management, workspace br
 - [Running the app](#running-the-app)
 - [Demo accounts](#demo-accounts)
 - [Configuration](#configuration)
+- [Payments (SSLCommerz)](#payments-sslcommerz)
 - [REST API](#rest-api)
 - [Useful commands](#useful-commands)
 - [Testing and code quality](#testing-and-code-quality)
@@ -77,6 +78,15 @@ Admins turn each policy on or off for the whole workspace:
 - Profile card with avatar, roles, and stats.
 - Update name, email, and photo; change password.
 - Trusted devices list and granted-permissions overview.
+
+### Payments (SSLCommerz)
+- A **Make a Payment** page: amount with quick picks, purpose, and billing contact, with a live summary card.
+- Pay with Visa, Mastercard, Amex, bKash, Nagad, Rocket, Upay, or internet banking on SSLCommerz's hosted checkout.
+- Every payment is confirmed server to server with SSLCommerz's Validation API before it counts as paid. Amount, currency, and transaction ID must match.
+- Receipt page with live status, printable receipt, receipt email, and in-app notification.
+- Payment history with totals; users with the `payments.manage` permission (and admins) see everyone's payments and gateway details.
+- High-risk or mismatched payments are held **Under review** instead of being marked paid.
+- A scheduled reconciliation task settles payments whose return or IPN was lost.
 
 ### Password expiry reminders (scheduled)
 - Every day at 09:00 Bangladesh time (03:00 UTC), a scheduled task emails every user whose password expires within **15 days**.
@@ -266,6 +276,72 @@ MAIL_FROM_ADDRESS=no-reply@yourdomain.com
 
 ---
 
+## Payments (SSLCommerz)
+
+Payments use **SSLCommerz hosted checkout**: customers enter card or wallet details on SSLCommerz's PCI-DSS certified page, so card data never touches this app.
+
+### Setup
+
+1. Create a sandbox store at <https://developer.sslcommerz.com/registration/>. SSLCommerz emails you a Store ID and Store Password.
+2. Add them to `.env` (never commit them):
+
+   ```env
+   SSLCOMMERZ_STORE_ID=[YOUR_STORE_ID]
+   SSLCOMMERZ_STORE_PASSWORD=[YOUR_STORE_PASSWORD]
+   SSLCOMMERZ_SANDBOX=true
+   ```
+
+3. Make sure `APP_URL` is the address you open the app at (SSLCommerz sends customers back to `APP_URL`).
+4. Run `cargo run -- migrate`, restart the server, and open **Payments → New payment**.
+
+Until both credentials are set, the pay page shows "Online payments aren't set up yet".
+
+### How a payment flows
+
+```
+Pay page ──POST /payments──▶ app creates a pending payment and opens an SSLCommerz session
+        ◀── redirect ─────── customer pays on SSLCommerz (card / bKash / Nagad / bank)
+SSLCommerz ──POST /api/payments/sslcommerz/return──▶ app checks val_id with the Validation API
+                                                     ──▶ receipt page /payments/{id}
+SSLCommerz ──POST /api/payments/sslcommerz/ipn─────▶ same check, server to server (works even if the customer closes the tab)
+Scheduler ──payments:reconcile (every 15 min)──────▶ asks SSLCommerz about payments still pending
+```
+
+| Status | Meaning |
+| ------ | ------- |
+| Processing | Waiting for SSLCommerz to confirm |
+| Paid | Confirmed by the Validation API, amount and currency match |
+| Under review | Money taken, but SSLCommerz flagged it as risky or it didn't match the order. Check it in the SSLCommerz merchant panel |
+| Failed | Declined, errored, or abandoned for more than a day |
+| Cancelled | The customer cancelled at checkout |
+
+### Testing locally
+
+- In the sandbox, use the test cards and wallets listed in the SSLCommerz developer docs. No real money moves.
+- Returning from checkout works on `localhost`, because your own browser makes that request.
+- The **IPN** is sent by SSLCommerz's servers, so they can't reach `localhost`. To test it, expose the app with a tunnel (for example `ngrok http 8001`), set `APP_URL` to the tunnel URL, and restart. Without the IPN, the reconciliation task still settles payments within 15 minutes.
+
+### Going live checklist
+
+- [ ] SSLCommerz has approved your live store; set the live credentials and `SSLCOMMERZ_SANDBOX=false`.
+- [ ] `APP_URL` is your public **HTTPS** domain, and the IPN URL `https://[YOUR_DOMAIN]/api/payments/sslcommerz/ipn` is set in the SSLCommerz merchant panel.
+- [ ] The scheduler runs (`schedule:run` in cron), so reconciliation and reminders work.
+- [ ] Payment records are kept, not deleted. Deleting a user keeps their payments, so you still have records for audits and for Bangladesh Bank and bank reconciliation.
+- [ ] Only people who need it have the `payments.manage` permission.
+- [ ] Your refund and complaint process follows Bangladesh Bank's payment system and customer protection guidelines.
+
+### Security notes for payments
+
+- **Card data:** never collected, sent, or stored here. Only SSLCommerz's own reference fields are saved: transaction ID, validation ID, bank reference, and payment method name. Masked card numbers that SSLCommerz posts back are ignored.
+- **Trust:** a "success" posted by the browser is never trusted on its own. Only the server-to-server Validation API can mark a payment paid, and the amount, currency and transaction ID must match.
+- **Idempotent:** the customer return, the IPN and reconciliation can all arrive for one payment; it is settled once, and one receipt is sent.
+- **Safe redirects:** customers are only ever sent to an `https://*.sslcommerz.com` address.
+- **Amounts:** stored in paisa (whole numbers), never floating point.
+- **Rate limits:** each user can start at most 5 payments a minute.
+- **Customer data:** phone and address are only passed to SSLCommerz and are never stored here.
+
+---
+
 ## REST API
 
 A JSON API for mobile apps, scripts, and other services. Every endpoint lives under `/api`, and clients authenticate with a **Bearer token**.
@@ -416,6 +492,7 @@ Every app command works two ways. Use whichever you have installed; both do exac
 | `cargo run -- schedule:list` | `laravel schedule:list` | Show scheduled tasks and their next run time (UTC) |
 | `cargo run -- schedule:run` | `laravel schedule:run` | Run the tasks due this minute once (what cron calls in production) |
 | `cargo run -- passwords:remind` | `laravel passwords:remind` | Send password expiry reminders now (15 days before expiry) |
+| `cargo run -- payments:reconcile` | `laravel payments:reconcile` | Check pending payments with SSLCommerz now (runs every 15 minutes) |
 | `cargo run -- passwords:remind --preview admin@example.com` | `laravel passwords:remind --preview admin@example.com` | Send a sample reminder to one user (changes nothing) |
 
 In production, don't keep `schedule:work` open. Add a single cron entry that runs the compiled binary every minute instead:
@@ -488,6 +565,7 @@ Test suites in `tests/`:
 | `blog_rbac.rs` | Role and permission rules for posts, users, and roles |
 | `account_security.rs` | Password expiry, email 2FA, trusted devices, security settings |
 | `api.rs` | API login, 2FA challenge, tokens (expiry, logout, revocation), profile, password change |
+| `payments.rs` | SSLCommerz checkout, validation, forged/mismatched/risky payments, IPN, reconciliation, access |
 | `password_reminders.rs` | Reminder timing (15 days before), once per password, new cycle after a change, preview |
 | `welcome.rs` | Home page shows the sign-in page |
 
@@ -508,7 +586,7 @@ Test suites in `tests/`:
 │   │   └── types/           # Shared TypeScript types
 │   └── views/app.html       # Root HTML template
 ├── src/
-│   ├── actions/             # Reusable domain logic (two-factor challenge, password reminders)
+│   ├── actions/             # Domain logic: two-factor challenge, password reminders, payments, SSLCommerz client
 │   ├── console/             # Console commands and the task schedule
 │   ├── app.rs               # App configuration: routes, middleware, auth, mail
 │   ├── http/
@@ -517,7 +595,7 @@ Test suites in `tests/`:
 │   │   └── middleware/      # Inertia shared props, password-expiry enforcement (web and API)
 │   ├── jobs/                # Queued jobs (welcome email)
 │   ├── mail/                # Email templates and the SMTP transport
-│   ├── models/              # Database models and their policies (User, Post, Role, Permission, Setting, TrustedDevice, ApiToken, …)
+│   ├── models/              # Database models and their policies (User, Post, Payment, Role, Permission, Setting, TrustedDevice, ApiToken, …)
 │   └── routes/              # web.rs (pages) and api.rs (REST API)
 └── tests/                   # Feature tests
 ```
@@ -552,6 +630,8 @@ Test suites in `tests/`:
 | Locked out because email isn't working | Turn 2FA off directly in the database (see below). |
 | Welcome emails aren't sent | Make sure a queue worker is running (`cargo run -- queue:work` or `npm run dev`). |
 | Password reminder emails aren't sent | Make sure the scheduler is running (`cargo run -- schedule:work` or `npm run dev`), and **Password expiry** is on in Settings. Test with `cargo run -- passwords:remind --preview [EMAIL]`. |
+| Pay page says payments aren't set up | Set `SSLCOMMERZ_STORE_ID` and `SSLCOMMERZ_STORE_PASSWORD` in `.env` and restart the server. |
+| Payment stays "Processing" | The IPN can't reach `localhost`; the scheduler settles it within 15 minutes, or run `cargo run -- payments:reconcile`. |
 | A button in an email opens a blank page | `APP_URL` in `.env` is wrong (for example a typo in the port). Set it to the address the app runs on and restart the server. |
 | API returns `401` | The token is missing, expired (30 days), revoked by logout or a password change, or the `Authorization: Bearer` header is malformed. Log in again. |
 | API returns `403` with `password_expired` | Change the password with `PUT /api/user/password`. |

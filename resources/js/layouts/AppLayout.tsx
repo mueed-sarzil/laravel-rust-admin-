@@ -7,6 +7,7 @@ import {
     CheckIcon,
     ChevronRightIcon,
     Cog6ToothIcon,
+    CreditCardIcon,
     ComputerDesktopIcon,
     DocumentTextIcon,
     KeyIcon,
@@ -45,6 +46,7 @@ function isToastPayload(value: unknown): value is ToastPayload {
 
 const SECTION_LABELS: [string, string][] = [
     ['/posts', 'Blog Posts'],
+    ['/payments', 'Payments'],
     ['/users', 'Users'],
     ['/roles', 'Roles'],
     ['/permissions', 'Permissions'],
@@ -112,6 +114,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             items: [
                 { label: 'Dashboard', href: '/dashboard', icon: ChartBarIcon, visible: true },
                 { label: 'Blog Posts', href: '/posts', icon: DocumentTextIcon, visible: can('posts.view') },
+                { label: 'Payments', href: '/payments', icon: CreditCardIcon, visible: true },
             ],
         },
         {

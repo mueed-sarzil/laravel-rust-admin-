@@ -5,7 +5,7 @@ use crate::http::handlers::auth::{
     expired_passwords, password_reset_links, password_resets, sessions, two_factor_challenges, two_factor_resends,
 };
 use crate::http::handlers::{
-    dashboard, notifications, permissions, posts, profile, roles, settings, trusted_devices, users, welcome,
+    dashboard, notifications, payments, permissions, posts, profile, roles, settings, trusted_devices, users, welcome,
 };
 use crate::http::middleware::ensure_password_is_current;
 
@@ -55,6 +55,11 @@ pub fn routes(route: &mut Router) {
             route.get("/posts/{post}/edit", posts::edit);
             route.put("/posts/{post}", posts::update);
             route.delete("/posts/{post}", posts::destroy);
+
+            route.get("/payments", payments::index);
+            route.get("/payments/create", payments::create);
+            route.post("/payments", payments::store);
+            route.get("/payments/{payment}", payments::show);
 
             route.get("/users", users::index);
             route.get("/users/create", users::create);

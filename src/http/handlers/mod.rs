@@ -2,6 +2,7 @@ pub mod api;
 pub mod auth;
 pub mod dashboard;
 pub mod notifications;
+pub mod payments;
 pub mod permissions;
 pub mod posts;
 pub mod profile;

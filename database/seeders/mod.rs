@@ -32,6 +32,11 @@ const PERMISSIONS: &[(&str, &str, &str)] = &[
         "permissions.manage",
         "Create, edit, and delete permissions",
     ),
+    (
+        "Manage Payments",
+        "payments.manage",
+        "View every user's payments and transaction details",
+    ),
 ];
 
 #[seeder(default, without_events)]

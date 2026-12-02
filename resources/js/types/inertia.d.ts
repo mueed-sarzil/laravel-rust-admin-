@@ -122,3 +122,36 @@ declare module '@inertiajs/core' {
         };
     }
 }
+
+export type PaymentStatus = 'pending' | 'paid' | 'on_hold' | 'failed' | 'cancelled';
+
+export interface Payment {
+    id: number;
+    user_id: number | null;
+    tran_id: string;
+    customer_name: string;
+    customer_email: string;
+    purpose: string;
+    /** In paisa: 150050 is ৳1,500.50. */
+    amount: number;
+    currency: string;
+    status: PaymentStatus;
+    val_id: string | null;
+    bank_tran_id: string | null;
+    card_type: string | null;
+    store_amount: number | null;
+    risk_level: string | null;
+    risk_title: string | null;
+    failure_reason: string | null;
+    paid_at: string | null;
+    created_at: string;
+    updated_at: string;
+    user?: User | null;
+}
+
+export interface PaymentStats {
+    paid_total: number;
+    paid_count: number;
+    pending_count: number;
+    on_hold_count: number;
+}

@@ -1,5 +1,6 @@
 mod inspire;
 mod password_reminders;
+mod payments;
 
 use laravel::schedule::{self, Schedule};
 
@@ -11,6 +12,13 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("passwords:remind")
         .daily_at("03:00")
+        .without_overlapping()
+        .on_one_runner();
+
+    // A safety net for payments whose customer return and IPN were both lost.
+    schedule
+        .command("payments:reconcile")
+        .every_fifteen_minutes()
         .without_overlapping()
         .on_one_runner();
 }

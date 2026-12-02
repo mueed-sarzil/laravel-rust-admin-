@@ -1,5 +1,6 @@
 pub mod api_token;
 mod notification;
+pub mod payment;
 mod permission;
 mod post;
 mod role;
@@ -9,6 +10,7 @@ mod user;
 
 pub use api_token::ApiToken;
 pub use notification::Notification;
+pub use payment::{Payment, PaymentPolicy, PaymentStatus};
 pub use permission::{Permission, PermissionFactory, PermissionPolicy};
 pub use post::{Post, PostFactory, PostPolicy, PostStatus};
 pub use role::{Role, RoleFactory, RolePolicy};
