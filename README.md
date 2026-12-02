@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Laravel for Rust Admin: a full-stack admin console and blog" width="100%">
+</p>
+
 # Laravel Rust Admin
 
 A full-stack admin console and blog platform built with **[Laravel for Rust](https://laravel.com/rust/docs)** on the backend and **Inertia + React + TypeScript + Tailwind CSS ([Flux for React](https://fluxui.dev/react))** on the frontend.
